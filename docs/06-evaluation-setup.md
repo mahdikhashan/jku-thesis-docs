@@ -57,7 +57,7 @@ The script evaluates on any machine with an NVIDIA GPU and conda. It does not ne
 Preparation (one time only):
 
 ```bash
-git clone https://github.com/mahdikhashan/lolcats && cd lolcats
+git clone https://github.com/mahdikhashan/lizard-in-lolcats && cd lizard-in-lolcats
 CONDA_OVERRIDE_CUDA=12.4 conda env create -f environment.yaml
 conda activate lolcats-env
 export HF_TOKEN=hf_...   # access to the checkpoint repo and to meta-llama/Llama-3.2-1B
