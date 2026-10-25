@@ -1,10 +1,12 @@
-# 24. Latency of the Lizard GLA kernel on an A10
+# 24. The Lizard Triton kernels on an A10: latency and training
 
 **Status:** Measured on 2026-10-25 on one NVIDIA A10 (24 GB). The measurement covers the forward pass of the gated branch only. The Lizard kernel is the fastest of three kernels at all four shapes:
 - It is 3.03–3.10× faster than `chunk_gla` of flash-linear-attention, the baseline of the paper (+203% to +210%). The paper gives +32% to +36% on an A100.
 - It is 1.40–1.47× faster than `chunk_simple_gla`, which has the same gate shape as Lizard.
 
-`chunk_gla` ran out of memory at B = 32, L = 8192. Training with the kernels has not run yet.
+`chunk_gla` ran out of memory at B = 32, L = 8192.
+
+Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7.
 
 The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhashan/lizard-reproduction). It is the kernel `src/kernels/gla.py` and the script `src/benchmark.py` of [PR #19](https://github.com/mahdikhashan/lizard-reproduction/pull/19) (commit `80d3c44`). All numbers in this document are **measured**, except where a line says **estimated**. The author ran `make benchmark` on the university machine and gave the output on 2026-10-25.
 
@@ -77,6 +79,39 @@ At B = 32, L = 8192, `chunk_gla` stopped with an out-of-memory error. It tried t
    - Hits in the L2 cache can make the real traffic smaller. The estimate does not include them.
 5. **The time grows linearly with the length,** for all three kernels (section Scaling).
 
+## Training with the kernels
+
+### Runs
+
+The runs used `configs/lizard-1b-mse1000-triton.yaml`. It is the config of the run of [document 23](lizard-reproduction.md) with `backend: triton`. Thus the data, the seed (42) and the recipe are the same.
+
+| Run | Name | Steps | Time | Time for each step | Last values on the progress bar |
+|---|---|---|---|---|---|
+| Stage 1 | `lizard-1b-mse1000-triton-20261025-201733` | 1,012 | 38 min 21 s | 2.27 s | loss 1.311, gradient norm 1.34, α 1.0000, sinks 0.317 |
+| Stage 2, first try | `lizard-1b-mse1000-triton-20261025-201733` | 1,012 | 1 h 19 min 36 s | 4.72 s | loss 1.374, gradient norm 0.321, α 1.0000, sinks 0.317 |
+| Stage 2, second try | `lizard-1b-mse1000-triton-20261025-223935` | 1,012 | Not recorded | Not recorded | Not recorded |
+
+- **Stage 1 speed:** the PyTorch stage 1 of document 23 took 10.25 s for each step. That is approximately 2 h 53 min (**estimated** from the progress bar). The kernels make stage 1 4.5× faster.
+- **Stage 2 speed:** the author gave a time of 1:15 for the PyTorch stage 2. If this is 1 h 15 min, it is approximately 4.4 s for each step. Thus stage 2 is not faster with the kernels. A probable cause: stage 2 runs the forward and backward pass of the full model through LoRA. The attention is a smaller part of that work than in stage 1, which trains only the attention layers. This is a hypothesis.
+- **First try of stage 2:** the training finished, but the checkpoint was lost. The home share of 20 GB was full. `torch.save` stopped at its last write (`basic_ios::clear: iostream error`), so the file had no zip directory and did not load. The process stopped before the upload. [PR #20](https://github.com/mahdikhashan/lizard-reproduction/pull/20) of the code uploads a checkpoint from memory when the disk write fails.
+- **Second try of stage 2:** it started again from the stage 1 checkpoint. By mistake, a second copy of the same command ran on the same GPU for its first steps. Both copies ran at 10.29 s for each step. The author stopped the second copy.
+
+### MMLU subset
+
+5-shot, 5 questions for each subject (285 questions), lm-eval 0.4, as in [document 23](lizard-reproduction.md). The attention ran with the Triton kernels in the evaluation too.
+
+| Checkpoint | PyTorch code (document 23) | Triton kernels |
+|---|---|---|
+| After stage 1 | 24.2 | 24.6 |
+| After stage 2 | 31.9 | **33.3** |
+| Teacher | 33.7 | 33.7 |
+
+- The SE of one result is approximately 2.6–2.8 points (**estimated**, binomial, 285 questions). One question is 0.35 points.
+- After stage 1, both models are at chance (25.0). They differ by approximately one question.
+- After stage 2, the Triton model is 1.4 points above the PyTorch model, approximately 4 questions. This is within one SE, so the two models are not different on this subset. The evaluation saved no answers for each question, so no paired test is possible.
+- The teacher is 8.7 points above chance on this subset. The Triton model keeps (33.3 − 25) / (33.7 − 25) = 95% of these points. The PyTorch model keeps 79%.
+- Thus the kernels give no loss of quality on this subset. The full evaluation (`make evaluate`, Table 9) has not run on the Triton model.
+
 ## Correctness on the A10
 
 `make test-kernels` ran on the same A10 before the benchmark, and 10 of 11 tests passed. The 10 tests are all the tests of the GLA kernel and the window kernel, forward and backward, against the PyTorch code. The test of the whole Lizard layer failed on one value. The gradient of `alpha_blend` was 96.28 with the Triton kernels and 85.92 with PyTorch.
@@ -97,5 +132,7 @@ The fix of the test and of the window backward pass is not in the code yet.
 - No profiler ran, so the causes in the interpretation are hypotheses.
 - The backward pass and the window kernel are not measured. The command for the backward pass is `python src/benchmark.py --backward`.
 - The shape of the training is not measured. The model has 32 heads, values of size 64 and features of size 256, at B = 1 and L = 2048. The script uses one size for the values and the features.
-- Training with the kernels (`make train-kernel`) has not run. Thus the speed of training with the kernels is not known.
+- The time of the second try of stage 2 is not recorded. The time of the PyTorch stage 2 ("1:15") needs a check.
+- The full evaluation (Table 9 and all of MMLU) of the Triton model has not run. Command: `make evaluate CONFIG=configs/lizard-1b-mse1000-triton.yaml CKPT=checkpoints/lizard-1b-mse1000-triton-20261025-223935-stage2.pt`.
+- Each model trained with one seed.
 - The layer test fails on the A10 until the fix above is in the code.
