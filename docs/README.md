@@ -30,6 +30,7 @@ Each number in these notes has one of two labels. A **measured** number comes fr
 | 20 | [Lower layer-wise MSE for PIQA and ARC-Easy](20-layer-mse-for-piqa-arc.md) | What can lower the layer-wise MSE, with PIQA and ARC-Easy as the target? It gives the papers of both benchmarks and the prompt lengths in this harness. 95% of the prompts have fewer than approximately 90 tokens. Thus the window branch does almost all the work. The stage 1 loss gives positions 0–127 only 6.25% of the weight. The window without RoPE is the most probable cause, the gated branch second, the Hedgehog maps third. Six XAI methods, three of them new. Order: position buckets and a branch decomposition (no training), then `window_rope`, then the gated branch outside the window. |
 | 21 | [Options for MMLU](21-mmlu-options.md) | MMLU stays at chance, but PIQA and ARC-Easy reach 98% of the teacher. Why, from the papers and the data of this project. Checks without training first (all questions, 0-shot, BOS, rotated options, gated branch off, G&A heads). Then the options that change the model. Examples: one or two softmax layers or heads, a KL stage 2, a format stage, less gated weight at long positions. |
 | 22 | [XAI methods for MMLU](22-mmlu-xai-methods.md) | A review of a ChatGPT answer on GLA and MMLU. An XAI method and a script for each analysis: subjects, gates, memory, distillation, ablation and calibration. A first check found bf16 ties in 22.1% of the MMLU answers of `window_rope` after stage 2. |
+| 23 | [The reference pipeline: lizard-reproduction](lizard-reproduction.md) | RoPE in the window together with the recipe of the paper, in the reference implementation with its own small training pipeline (`mahdikhashan/lizard-reproduction`). After stage 2: PIQA 74.6, ARC-Easy 64.1, ARC-Challenge 36.9, HellaSwag 64.0, WinoGrande 61.0, **mean 60.1 as in the paper**, MMLU 29.7 (paper 29.8). The teacher in the same harness (lm-eval 0.4): 60.0 and 31.9. α stays at 1.0 in bf16. One run, so the gain against `window_rope` is not assigned to one setting. |
 | – | [Hyperparameters](hyperparameters.md) | Hyperparameters of the Lizard model with their sources, starting with the feature dimension of the feature maps |
 | – | [Math formulas](math-formula.md) | The equations of the paper, each with its source and its code. They include the gated branch, the window branch, the stage 1 loss and the hardware-aware algorithm. |
 | – | [Math against code](math-code-discrepancy.md) | Each formula of the paper next to the code, with a list of 17 differences, their types and their possible effects |
@@ -112,6 +113,7 @@ These notes use each term below with one meaning only.
   | ARC-Easy (accuracy) | 54.8 | 65.3 | 65.6 | 65.4 |
 
 - **Update (2026-10-10): RoPE in the window branch.** After stage 2, `window_rope` gives PIQA 73.1, ARC-Easy 63.8 and MMLU subset 25.6. The teacher in this harness has 74.4 and 65.3 (measured on 2026-10-10), so these are 98.2% and 97.7% of the teacher. On all MMLU questions, `window_rope` gets 27.2 and the teacher 31.7 (2026-10-11). On ARC-Challenge and HellaSwag, it gets 36.1 and 60.7 (normalized accuracy). The teacher of the paper has 36.4 and 63.8 there. On WinoGrande, it gets 59.6, against 60.0 for the teacher of the paper (2026-10-12). The teacher in this harness gets 36.3, 63.7 and 60.1 on these three tasks. See [RoPE in the window branch](experiments/window-rope.md), Run 2 and "Table 9 tasks", and [document 7](07-results.md), section 6.
+- **Update (2026-10-25): the reference pipeline.** RoPE in the window and the recipe of the paper, in `mahdikhashan/lizard-reproduction`. After stage 2, the mean of the five short tasks is 60.1, the same as Lizard in the paper, and MMLU is 29.7 (paper 29.8). The teacher in the same harness gets 60.0 and 31.9. HellaSwag (64.0) and MMLU now recover. See [document 23](lizard-reproduction.md).
 - **MMLU behavior.** On MMLU, the Lizard model selects "A" for almost every question. The per-subject accuracy has a correlation of +0.98 with the frequency of "A" as the right answer.
 - **Both branches are active.** A disabled window branch drops PIQA accuracy to 57.2. A disabled gated branch drops it to 52.3.
 - **Diagnosis so far.** The checks exclude the attention code, the connection into the model and the harness as causes. The recipe of the runs is different from the recipe of the paper. The stage 1 learning rate is 10× higher, with no warmup and no gradient clipping, and the schedules are constant. This difference is the most probable cause. A controlled run must test it ([document 10](10-open-issues-and-next-steps.md)).
@@ -140,7 +142,7 @@ These notes use each term below with one meaning only.
 
 ## Pull requests
 
-All these pull requests merged into `main` of `mahdikhashan/lolcats`.
+All these pull requests merged into `main` of `mahdikhashan/lizard-in-lolcats` (old names `mahdikhashan/lolcats` and `mahdikhashan/lizard-reproduction`).
 
 | PR | Commits | Change |
 |---|---|---|
@@ -157,7 +159,7 @@ All these pull requests merged into `main` of `mahdikhashan/lolcats`.
 
 ## Key identifiers
 
-- Code: `mahdikhashan/lolcats`, branch `main`. The thesis reference code is in `mahdikhashan/jku-thesis`.
+- Code: `mahdikhashan/lizard-in-lolcats`, branch `main`. The thesis reference code is in `mahdikhashan/jku-thesis`. The reference implementation with its own training pipeline is in `mahdikhashan/lizard-reproduction` ([document 23](lizard-reproduction.md)).
 - Scripts for evaluation and debugging: `scripts/`. [scripts/README.md](../scripts/README.md) lists them with their documents.
 - Docker image: `mahdikhashan/lolcats` on Docker Hub.
 - Checkpoints: the public Hugging Face repository [`nanoman1/Llama-3.2-1B-Lizard`](https://huggingface.co/nanoman1/Llama-3.2-1B-Lizard). Its old name was `nanoman1/lolcats-lizard-llama-3.2-1b`.
