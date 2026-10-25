@@ -18,6 +18,8 @@ The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhas
 | `src/check.py` | Checks the Hugging Face and W&B access before `make train`. |
 | `tests/` | 40 tests on CPU with tiny models. In the limit of a pure softmax window, one Lizard layer gives the Llama attention with RoPE (relative error below 1e-6). |
 
+After this run, the pipeline got Triton kernels for both branches (`src/kernels/`, `backend: triton`). The run of this document used the PyTorch code. [Document 24](lizard-reproduction-kernels.md) gives the latency of the GLA kernel.
+
 ## Config and recipe
 
 The run used `configs/lizard-1b-mse1000.yaml`.
