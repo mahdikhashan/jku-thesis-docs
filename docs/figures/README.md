@@ -1,11 +1,12 @@
 # Figures
 
-Figures for the thesis. Each figure has a caption and a check against these notes. The figures came into the notes on 2026-10-06. The source of figures 1 and 2 (the two training stages) is a [tldraw board](https://www.tldraw.com/f/T5KBfJOv5daAR5rH1rYv3?d=v-219.-590.2124.1849.page).
+Figures for the thesis. Each figure has a caption and a check against these notes. The figures came into the notes on 2026-10-06, and figure 3 on 2026-10-25. The source of figures 1 and 2 (the two training stages) is a [tldraw board](https://www.tldraw.com/f/T5KBfJOv5daAR5rH1rYv3?d=v-219.-590.2124.1849.page).
 
 | # | File | Contents |
 |---|---|---|
 | 1 | [lizard-stage1.webp](lizard-stage1.webp) | Stage 1 of the Lizard paper: approximate the softmax attention |
 | 2 | [lizard-stage2.webp](lizard-stage2.webp) | Stage 2 of the Lizard paper: align with language modeling |
+| 3 | [kernel-latency-a10.png](kernel-latency-a10.png) | Forward time of three GLA kernels on one A10, at the shapes of Table 3 of the paper |
 
 ## Figure 1: stage 1
 
@@ -30,6 +31,17 @@ Figures for the thesis. Each figure has a caption and a check against these note
 | LoRA | W_Q, W_K, W_V, r = 8, α = 16 | The same as the paper ([document 9](../09-paper-comparison.md)). Runs 1 and 2 of this project also trained o. |
 | Optimizer and schedule | AdamW, cosine, 10% warmup | The same as the paper ([document 9](../09-paper-comparison.md)) |
 | Data, batch and length | 2 epochs, 20M tokens for each stage, global batch 8, 2048 tokens | The same as the paper and this project ([document 9](../09-paper-comparison.md)) |
-| Hardware-aware GLA | Log space, GEMM on Tensor Cores | This project does not use it for training ([math formulas](../math-formula.md), section 5). |
-| Speed | ~32–36% faster than standard GLA | Not in these notes. Check it against the paper before use. |
+| Hardware-aware GLA | Log space, GEMM on Tensor Cores | The LoLCATs pipeline does not use it ([math formulas](../math-formula.md), section 5). The reference pipeline has a Triton kernel of this form, in chunks of 64 tokens ([document 24](../lizard-reproduction-kernels.md)). No training run has used it yet. |
+| Speed | ~32–36% faster than standard GLA | Table 3 of the paper gives +32% to +36% on an A100. On one A10, the kernel of this project is 3.03–3.10× faster than `chunk_gla` ([document 24](../lizard-reproduction-kernels.md)). |
 | Hardware | FSDP-2 on 8 × A100 80GB | [Document 11](../11-gap-analysis.md) gives FSDP-2. The 8 × A100 are not in these notes. This project used one H200 ([document 2](../02-compute-and-cost.md)). |
+
+## Figure 3: latency of the GLA kernels on an A10
+
+![Median forward time of the GLA kernels of flash-linear-attention and of the Lizard kernel on one A10](kernel-latency-a10.png)
+
+**Caption:** Median forward time of three GLA kernels on one NVIDIA A10, in bf16, with 32 heads and head dimension 128. GLA is `chunk_gla` and Simple GLA is `chunk_simple_gla` of flash-linear-attention. Lizard is the Triton kernel of the reference pipeline. `chunk_gla` runs out of memory at B = 32, L = 8192. The data is the table of [document 24](../lizard-reproduction-kernels.md). The figure is a matplotlib bar chart of that table.
+
+| Point | Figure | These notes |
+|---|---|---|
+| Values | 12 times and one out-of-memory result | The same as the table of [document 24](../lizard-reproduction-kernels.md) |
+| Shapes | The four shapes of Table 3 of the paper | Table 3 of the paper used an A100 80GB, not an A10. Thus only the ratios compare with the paper. |
