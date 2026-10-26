@@ -8,7 +8,7 @@
 
 Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7. In the full evaluation of Table 9, the Triton model gets a mean of **60.4** over the five short tasks and **29.8** on MMLU. The PyTorch model gets 60.1 and 29.7, and Lizard in the paper 60.1 and 29.8.
 
-The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhashan/lizard-reproduction). It is the kernel `src/kernels/gla.py` and the script `src/benchmark.py` of [PR #19](https://github.com/mahdikhashan/lizard-reproduction/pull/19) (commit `80d3c44`). All numbers in this document are **measured**, except where a line says **estimated**. The author ran `make benchmark` on the university machine and gave the output on 2026-10-25.
+The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhashan/lizard-reproduction). It is the kernel `src/kernels/gla.py` and the script `src/benchmark.py` of [PR #19](https://github.com/mahdikhashan/lizard-reproduction/pull/19) (commit `80d3c44`). All numbers in this document are **measured**, except where a line says **estimated**. The author ran `make benchmark` on the university machine and gave the output on 2026-10-25. [Document 25](lizard-reproduction-kernels-implementation.md) gives the math, the numerical decisions and the checks of the kernels.
 
 ## The kernel
 
