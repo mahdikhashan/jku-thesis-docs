@@ -6,7 +6,7 @@
 
 `chunk_gla` ran out of memory at B = 32, L = 8192.
 
-Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7. In the full evaluation of Table 9, the Triton model gets a mean of **60.4** over the five short tasks and **29.8** on MMLU. The PyTorch model gets 60.1 and 29.7, and Lizard in the paper 60.1 and 29.8.
+Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). Stage 2 took 1 h 24 min, against 5 h 35 min (4.0× faster, W&B run times). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7. In the full evaluation of Table 9, the Triton model gets a mean of **60.4** over the five short tasks and **29.8** on MMLU. The PyTorch model gets 60.1 and 29.7, and Lizard in the paper 60.1 and 29.8.
 
 The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhashan/lizard-reproduction). It is the kernel `src/kernels/gla.py` and the script `src/benchmark.py` of [PR #19](https://github.com/mahdikhashan/lizard-reproduction/pull/19) (commit `80d3c44`). All numbers in this document are **measured**, except where a line says **estimated**. The author ran `make benchmark` on the university machine and gave the output on 2026-10-25. [Document 25](lizard-reproduction-kernels-implementation.md) gives the math, the numerical decisions and the checks of the kernels.
 
@@ -89,12 +89,27 @@ The runs used `configs/lizard-1b-mse1000-triton.yaml`. It is the config of the r
 |---|---|---|---|---|---|
 | Stage 1 | `lizard-1b-mse1000-triton-20261025-201733` | 1,012 | 38 min 21 s | 2.27 s | loss 1.311, gradient norm 1.34, α 1.0000, sinks 0.317 |
 | Stage 2, first try | `lizard-1b-mse1000-triton-20261025-201733` | 1,012 | 1 h 19 min 36 s | 4.72 s | loss 1.374, gradient norm 0.321, α 1.0000, sinks 0.317 |
-| Stage 2, second try | `lizard-1b-mse1000-triton-20261025-223935` | 1,012 | Not recorded | Not recorded | Not recorded |
+| Stage 2, second try | `lizard-1b-mse1000-triton-20261025-223935` | 1,012 | 1 h 23 min 30 s (W&B run time, 5,010 s) | 4.95 s (run time / steps) | loss 1.383, gradient norm 0.337, α 1, sinks 0.3165 (W&B summary) |
 
 - **Stage 1 speed:** the PyTorch stage 1 of document 23 took 10.25 s for each step. That is approximately 2 h 53 min (**estimated** from the progress bar). The kernels make stage 1 4.5× faster.
-- **Stage 2 speed:** the author gave a time of 1:15 for the PyTorch stage 2. If this is 1 h 15 min, it is approximately 4.4 s for each step. Thus stage 2 is not faster with the kernels. A probable cause: stage 2 runs the forward and backward pass of the full model through LoRA. The attention is a smaller part of that work than in stage 1, which trains only the attention layers. This is a hypothesis.
+- **Stage 2 speed:** the PyTorch stage 2 of document 23 is the run `lizard-1b-mse1000-20261025-023701`. Its W&B run time is 20,114 s, or 5 h 35 min 14 s. That is 19.9 s for each step. The Triton stage 2 took 5,010 s, or 4.95 s for each step. Thus the kernels make stage 2 4.0× faster. The W&B run time includes the load of the model, the save and the upload of the checkpoint. The Triton run time also includes the first steps with the duplicate copy (see below). Thus 4.0× is a lower limit for the training steps alone. An earlier note said "1:15" for the PyTorch stage 2. The W&B run time replaces it.
 - **First try of stage 2:** the training finished, but the checkpoint was lost. The home share of 20 GB was full. `torch.save` stopped at its last write (`basic_ios::clear: iostream error`), so the file had no zip directory and did not load. The process stopped before the upload. [PR #20](https://github.com/mahdikhashan/lizard-reproduction/pull/20) of the code uploads a checkpoint from memory when the disk write fails.
 - **Second try of stage 2:** it started again from the stage 1 checkpoint. By mistake, a second copy of the same command ran on the same GPU for its first steps. Both copies ran at 10.29 s for each step. The author stopped the second copy.
+
+### End of stage 2: Triton against PyTorch
+
+The W&B summaries at the last step (step 1011) of both stage 2 runs:
+
+| Value | PyTorch (`lizard-1b-mse1000-20261025-023701`) | Triton (`lizard-1b-mse1000-triton-20261025-223935`) |
+|---|---|---|
+| Loss | 1.3838 | 1.3828 |
+| Gradient norm | 0.3384 | 0.3371 |
+| Learning rate | 5.0e-5 | 5.0e-5 |
+| α (`alpha_blend`) | 1 | 1 |
+| Sinks (`meta_tokens`, mean) | 0.3153 | 0.3165 |
+| W&B run time | 20,114 s (5 h 35 min) | 5,010 s (1 h 24 min) |
+
+The last losses differ by 0.001, and the gradient norms by 0.0013. The two runs end in the same state.
 
 ### MMLU subset
 
@@ -161,6 +176,6 @@ The fix of the test and of the window backward pass is not in the code yet.
 - No profiler ran, so the causes in the interpretation are hypotheses.
 - The backward pass and the window kernel are not measured. The command for the backward pass is `python src/benchmark.py --backward`.
 - The shape of the training is not measured. The model has 32 heads, values of size 64 and features of size 256, at B = 1 and L = 2048. The script uses one size for the values and the features.
-- The time of the second try of stage 2 is not recorded. The time of the PyTorch stage 2 ("1:15") needs a check.
+- The PyTorch time of each step in stage 2 is not on a progress bar in these notes. The ratio of 4.0× uses the W&B run times.
 - Each model trained with one seed.
 - The layer test fails on the A10 until the fix above is in the code.
