@@ -153,7 +153,7 @@ With these features, the gated branch becomes one standard matrix multiplication
 
 **Note:** The last formula comes from the text of the paper. It is not in the images.
 
-In code: this project does not use this form for training. `lizard_attention.py` calculates the parallel form of section 2 in float32 (`upcast`, `gate_products`, `gla`). The jku-thesis file `kernels/gla_lizard_reparam.py` implements the reparameterization as an experiment.
+In code: this project does not use this form for training. `lizard_attention.py` calculates the parallel form of section 2 in float32 (`upcast`, `gate_products`, `gla`). The jku-thesis file `kernels/gla_lizard_reparam.py` implements the reparameterization as an experiment. The reference pipeline (`lizard-reproduction`) has a Triton kernel of this form. It measures log C from the boundary of each chunk of 64 tokens, so that no factor overflows ([document 24](lizard-reproduction-kernels.md)).
 
 ## 6. Causal softmax attention
 
