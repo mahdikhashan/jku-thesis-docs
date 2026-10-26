@@ -6,7 +6,7 @@
 
 `chunk_gla` ran out of memory at B = 32, L = 8192.
 
-Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7.
+Both stages also trained with the kernels, with the recipe of [document 23](lizard-reproduction.md). Stage 1 took 2.27 s for each step, against 10.25 s with the PyTorch code (4.5× faster). On the MMLU subset (285 questions), the stage 2 model gets **33.3**. The PyTorch model of document 23 gets 31.9 and the teacher 33.7. In the full evaluation of Table 9, the Triton model gets a mean of **60.4** over the five short tasks and **29.8** on MMLU. The PyTorch model gets 60.1 and 29.7, and Lizard in the paper 60.1 and 29.8.
 
 The code is in [`mahdikhashan/lizard-reproduction`](https://github.com/mahdikhashan/lizard-reproduction). It is the kernel `src/kernels/gla.py` and the script `src/benchmark.py` of [PR #19](https://github.com/mahdikhashan/lizard-reproduction/pull/19) (commit `80d3c44`). All numbers in this document are **measured**, except where a line says **estimated**. The author ran `make benchmark` on the university machine and gave the output on 2026-10-25.
 
@@ -110,7 +110,36 @@ The runs used `configs/lizard-1b-mse1000-triton.yaml`. It is the config of the r
 - After stage 1, both models are at chance (25.0). They differ by approximately one question.
 - After stage 2, the Triton model is 1.4 points above the PyTorch model, approximately 4 questions. This is within one SE, so the two models are not different on this subset. The evaluation saved no answers for each question, so no paired test is possible.
 - The teacher is 8.7 points above chance on this subset. The Triton model keeps (33.3 − 25) / (33.7 − 25) = 95% of these points. The PyTorch model keeps 79%.
-- Thus the kernels give no loss of quality on this subset. The full evaluation (`make evaluate`, Table 9) has not run on the Triton model.
+- Thus the kernels give no loss of quality on this subset.
+
+### Table 9 of the paper (after stage 2)
+
+`make evaluate` with the Triton config, on the stage 2 checkpoint `lizard-1b-mse1000-triton-20261025-223935-stage2.pt`. The harness and the metrics are the same as in [document 23](lizard-reproduction.md). The harness is lm-eval 0.4. The metrics are `acc` for PIQA, ARC-Easy and WinoGrande, and `acc_norm` for ARC-Challenge and HellaSwag. MMLU is 5-shot, as the unweighted mean of the 57 subjects. Avg. is the mean of the five short tasks.
+
+| Model | PIQA | ARC-e | ARC-c | HellaSwag | WinoGrande | Avg. | MMLU |
+|---|---|---|---|---|---|---|---|
+| **Triton model** | **74.9** | **65.3** | **37.5** | **64.2** | **60.1** | **60.4** | **29.8** |
+| PyTorch model (document 23) | 74.6 | 64.1 | 36.9 | 64.0 | 61.0 | 60.1 | 29.7 |
+| Teacher, lm-eval 0.4 | 74.6 | 65.4 | 36.3 | 63.7 | 59.8 | 60.0 | 31.9 |
+| Lizard, paper | 74.8 | 65.6 | 36.5 | 64.1 | 59.7 | 60.1 | 29.8 |
+| Teacher, paper | 74.1 | 65.4 | 36.4 | 63.8 | 60.0 | 59.9 | 31.0 |
+
+The SE values are the binomial SEs of document 23 (**estimated**). The z values use unpaired SEs, so z = difference / (√2 × SE). The evaluation saved no answers for each question, so no paired test is possible.
+
+| Task | Triton − PyTorch | Triton − teacher | SE | z against the teacher |
+|---|---|---|---|---|
+| PIQA | +0.3 | +0.3 | 1.0 | ≈ 0.2 |
+| ARC-Easy | +1.2 | −0.1 | 1.0 | ≈ −0.1 |
+| ARC-Challenge | +0.6 | +1.2 | 1.4 | ≈ 0.6 |
+| HellaSwag | +0.2 | +0.5 | 0.5 | ≈ 0.7 |
+| WinoGrande | −0.9 | +0.3 | 1.4 | ≈ 0.2 |
+| MMLU | +0.1 | **−2.1** | 0.4 | ≈ −3.7 |
+
+- **The Triton model reaches the values of the paper.** Avg. 60.4 (paper 60.1) and MMLU 29.8 (paper 29.8). Each short task is within 1.0 point of the paper.
+- **The Triton model and the PyTorch model are the same within the SE.** Each of the seven differences is at most 1.2 points. That is within approximately one SE of a single result. Thus the training with the kernels gives the quality of the training with the PyTorch code.
+- **The short tasks match the teacher.** Each difference is within approximately one SE.
+- **MMLU keeps a gap of 2.1 points to the teacher.** The teacher is 6.9 points above chance (25.0). The Triton model keeps (29.8 − 25) / (31.9 − 25) = 70% of these points, and the PyTorch model 68%. The paper has a gap of 1.2 points to its teacher.
+- **The MMLU subset does not predict the full MMLU.** On the subset, the Triton model was 1.4 points above the PyTorch model. It was near the teacher (33.3 against 33.7). On all of MMLU, it is 0.1 points above the PyTorch model and 2.1 points below the teacher.
 
 ## Correctness on the A10
 
@@ -133,6 +162,5 @@ The fix of the test and of the window backward pass is not in the code yet.
 - The backward pass and the window kernel are not measured. The command for the backward pass is `python src/benchmark.py --backward`.
 - The shape of the training is not measured. The model has 32 heads, values of size 64 and features of size 256, at B = 1 and L = 2048. The script uses one size for the values and the features.
 - The time of the second try of stage 2 is not recorded. The time of the PyTorch stage 2 ("1:15") needs a check.
-- The full evaluation (Table 9 and all of MMLU) of the Triton model has not run. Command: `make evaluate CONFIG=configs/lizard-1b-mse1000-triton.yaml CKPT=checkpoints/lizard-1b-mse1000-triton-20261025-223935-stage2.pt`.
 - Each model trained with one seed.
 - The layer test fails on the A10 until the fix above is in the code.
