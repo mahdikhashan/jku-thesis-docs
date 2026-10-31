@@ -253,6 +253,17 @@ The teacher puts 58.3% of its weight outside the window on this sample (mean ove
 
 The gap to the teacher is 0.9–2.2 points in each group. `window_rope` in the LoLCATs pipeline has gaps of 2.7–7.2 points ([RoPE in the window](experiments/window-rope.md), finding 18). Its largest gaps are in the groups where the teacher is best. The reference models do not show this pattern clearly.
 
+**MMLU by subject.** The difference teacher − model in each of the 57 subjects, each model against the teacher in its own harness. The values of the LoLCATs pipeline come from `src/data/mmlu_per_subject.csv` of the thesis repository, and the values of the reference pipeline from the evaluation JSON files.
+
+| Model | Mean difference | Mean absolute difference | Subjects below the teacher |
+|---|---|---|---|
+| First Lizard model | 8.5 | 8.9 | 55 of 57 |
+| `window_rope` | 4.5 | 5.7 | 42 of 57 |
+| PyTorch, stage 2 | 2.2 | 3.9 | 40 of 57 |
+| Triton, stage 2 | 2.1 | 3.8 | 37 of 57 |
+
+The subjects of the reference models lie closest to the teacher.
+
 **Time of the evaluations.** One A10, batch size 1, 56,168 log-likelihood requests for all MMLU questions. The time of the requests, from the progress bar:
 
 | Model | Attention | Time | Requests per second |
